@@ -47,10 +47,11 @@ TARGET_COURSES = [
     if course.strip()
 ]
 
-# ===== 2. 設定搶課啟動時間 =====
+# ===== 2. 設定搶課啟動時間與重試間隔 =====
 TARGET_HOUR = int(get_env("TARGET_HOUR", "12"))
 TARGET_MINUTE = int(get_env("TARGET_MINUTE", "0"))
 TARGET_SECOND = int(get_env("TARGET_SECOND", "0"))
+RETRY_INTERVAL = float(get_env("RETRY_INTERVAL", "1"))  # 每輪重試之間隔秒數
 
 # ===== 3. 設定 Chrome 瀏覽器 (針對 GNOME Wayland / Headless 最佳化) =====
 chrome_options = Options()
@@ -99,6 +100,44 @@ def check_and_handle_warning():
       except Exception:
         pass
       time.sleep(0.5)
+  return False
+
+
+def try_enroll(course_keyword, base_url, tabs):
+  """掃描所有分頁並嘗試報名單一課程，成功則回傳 True。"""
+  print(f"\n[掃描中] 正在尋找目標課程：【{course_keyword}】...")
+  for tab in tabs:
+    driver.get(f"{base_url}{tab}")
+    ensure_frame_context()
+
+    # 智慧定位：尋找包含該課程名稱、且可點擊的「報名」按鈕
+    smart_xpath = (
+        "//tr[td//a[contains(text(),"
+        f" '{course_keyword}')]]//input[@value='報名' and not(@disabled)]"
+    )
+    buttons = driver.find_elements(By.XPATH, smart_xpath)
+
+    if buttons:
+      print(f"在 {tab} 找到『{course_keyword}』！立即點擊報名！")
+      driver.execute_script("arguments[0].click();", buttons[0])
+
+      try:
+        time.sleep(0.5)
+        alert = driver.switch_to.alert
+        print(f"提示訊息：{alert.text}")
+        alert.accept()
+      except Exception:
+        pass
+
+      # 檢查是否彈出資格不符/重複報名警告
+      if check_and_handle_warning():
+        print(f"『{course_keyword}』無法報名（可能額滿、時間衝突或已報名），稍後重試。")
+        return False
+
+      print(f"🎉 『{course_keyword}』報名成功！")
+      return True
+
+  print(f"『{course_keyword}』目前找不到可報名按鈕，稍後重試。")
   return False
 
 
@@ -189,47 +228,29 @@ try:
   tabs = [f"#tab{i}" for i in range(1, 7)]
 
   success_courses = []  # 記錄所有成功報名的課程
+  remaining = list(TARGET_COURSES)  # 尚未搶到的課程
+  round_no = 0
 
-  # 逐一掃描每個目標課程（搶完優先1後，會繼續搶優先2、3...）
-  for course_keyword in TARGET_COURSES:
-    print(f"\n[掃描中] 正在尋找目標課程：【{course_keyword}】...")
-    course_enrolled = False
+  # 反覆掃描，直到所有目標課程都報名成功為止
+  while remaining:
+    round_no += 1
+    print(f"\n[第 {round_no} 輪] 待搶課程：{', '.join(remaining)}")
 
-    for tab in tabs:
-      target_tab_url = f"{base_url}{tab}"
-      driver.get(target_tab_url)
-      ensure_frame_context()
+    for course_keyword in list(remaining):
+      try:
+        enrolled = try_enroll(course_keyword, base_url, tabs)
+      except Exception as exc:
+        print(f"『{course_keyword}』掃描發生錯誤：{exc}，稍後重試。")
+        enrolled = False
 
-      # 智慧定位：尋找包含該課程名稱、且可點擊的「報名」按鈕
-      smart_xpath = (
-          "//tr[td//a[contains(text(),"
-          f" '{course_keyword}')]]//input[@value='報名' and not(@disabled)]"
-      )
+      if enrolled:
+        success_courses.append(course_keyword)
+        remaining.remove(course_keyword)
+        print(f"✅ 已完成，尚餘 {len(remaining)} 門待搶。")
 
-      ensure_frame_context()
-      buttons = driver.find_elements(By.XPATH, smart_xpath)
-
-      if buttons:
-        print(f"在 {tab} 找到『{course_keyword}』！立即點擊報名！")
-        driver.execute_script("arguments[0].click();", buttons[0])
-
-        try:
-          time.sleep(0.5)
-          alert = driver.switch_to.alert
-          print(f"提示訊息：{alert.text}")
-          alert.accept()
-        except Exception:
-          pass
-
-        # 檢查是否彈出資格不符/重複報名警告
-        if check_and_handle_warning():
-          print(f"『{course_keyword}』無法報名（可能額滿、時間衝突或已報名），跳過此課。")
-          break
-        else:
-          print(f"🎉 『{course_keyword}』報名成功！")
-          success_courses.append(course_keyword)
-          course_enrolled = True
-          break  # 該課程已成功報名，離開分頁迴圈，換下一個目標課程
+    if remaining:
+      print(f"尚有 {len(remaining)} 門未搶到，{RETRY_INTERVAL} 秒後再試...")
+      time.sleep(RETRY_INTERVAL)
 
   # 最終結果輸出
   print("\n" + "=" * 40)

@@ -32,7 +32,12 @@ TARGET_COURSES=優先1,優先2,優先3,優先4
 TARGET_HOUR=12
 TARGET_MINUTE=0
 TARGET_SECOND=0
+
+# 每輪重試之間的間隔秒數（會一直重複直到全部課程報名成功）
+RETRY_INTERVAL=1
 ```
+
+到達啟動時間後，腳本會反覆掃描所有分頁，重複搶課直到 `TARGET_COURSES` 中的每一門課都報名成功為止。
 
 `.env` 含有個人帳密，已由 `.gitignore` 排除，請勿提交。
 
