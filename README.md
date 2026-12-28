@@ -13,14 +13,32 @@ chmod +x install.sh run.sh
 ```
 ## 腳本設定
 
-在執行前，請先編輯 `script.py` 中的個人資訊與報名目標：
+在執行前，請先在 `script.py` 同目錄建立 `.env`（可從範本複製）並填入個人資訊與報名目標：
 
-```python
-# ===== 1. 報名個人資訊與課程設定 =====
-STUDENT_ID = "YOUR_STUDENT_ID"  # 請替換為你的帳號
-PASSWORD = "YOUR_PASSWORD"  # 請替換為你的密碼
+```bash
+cp .env.example .env
+```
 
-# 依優先順序填入目標課程關鍵字（支援模糊匹配，如 "桌球D班" 亦可匹配 "02.桌球D班"）
-TARGET_COURSES = ["優先1", "優先2", "優先3", "優先4"]
+`.env` 範例：
+
+```env
+STUDENT_ID=YOUR_STUDENT_ID
+PASSWORD=YOUR_PASSWORD
+
+# 依優先順序填入目標課程關鍵字，使用逗號分隔（支援模糊匹配，如 "桌球D班" 亦可匹配 "02.桌球D班"）
+TARGET_COURSES=優先1,優先2,優先3,優先4
+
+# 搶課啟動時間（24 小時制）
+TARGET_HOUR=12
+TARGET_MINUTE=0
+TARGET_SECOND=0
+```
+
+`.env` 含有個人帳密，已由 `.gitignore` 排除，請勿提交。
+
+## 執行
+
+```bash
+./run.sh
 ```
 Scripted by Gemini Tested by Me

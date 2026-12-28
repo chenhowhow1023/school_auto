@@ -2,22 +2,55 @@
 """台北市國小社團自動報名腳本 (Wayland / Linux 專用)"""
 
 from datetime import datetime
+import os
 import time
+from pathlib import Path
+
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 
+
+def load_env(env_path):
+  """Load KEY=VALUE pairs from a .env file next to this script."""
+  if not env_path.exists():
+    return
+  for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+    line = raw_line.strip()
+    if not line or line.startswith("#") or "=" not in line:
+      continue
+    key, value = line.split("=", 1)
+    key = key.strip()
+    value = value.strip().strip('"').strip("'")
+    if key and key not in os.environ:
+      os.environ[key] = value
+
+
+load_env(Path(__file__).resolve().parent / ".env")
+
+
+def get_env(name, default=None, required=False):
+  value = os.environ.get(name, default)
+  if required and (value is None or value == ""):
+    raise SystemExit(f"缺少必要設定：{name}，請在 script.py 同目錄的 .env 中設定。")
+  return value
+
+
 # ===== 1. 報名個人資訊與課程設定 =====
-STUDENT_ID = "YOUR_STUDENT_ID"  # 請替換為你的帳號
-PASSWORD = "YOUR_PASSWORD"  # 請替換為你的密碼
+STUDENT_ID = get_env("STUDENT_ID", required=True)  # 登入帳號
+PASSWORD = get_env("PASSWORD", required=True)  # 登入密碼
 
 # 依優先順序填入目標課程關鍵字（支援模糊匹配，如 "桌球D班" 亦可匹配 "02.桌球D班"）
-TARGET_COURSES = ["優先1", "優先2", "優先3", "優先4"]
+TARGET_COURSES = [
+    course.strip()
+    for course in get_env("TARGET_COURSES", "優先1,優先2,優先3,優先4").split(",")
+    if course.strip()
+]
 
-# ===== 2. 設定搶課啟動時間 (目前設定：12:00:00 啟動) =====
-TARGET_HOUR = 12
-TARGET_MINUTE = 0
-TARGET_SECOND = 0
+# ===== 2. 設定搶課啟動時間 =====
+TARGET_HOUR = int(get_env("TARGET_HOUR", "12"))
+TARGET_MINUTE = int(get_env("TARGET_MINUTE", "0"))
+TARGET_SECOND = int(get_env("TARGET_SECOND", "0"))
 
 # ===== 3. 設定 Chrome 瀏覽器 (針對 GNOME Wayland / Headless 最佳化) =====
 chrome_options = Options()
@@ -96,9 +129,9 @@ try:
 
   if username_input and password_input:
     username_input.clear()
-    username_input.send_keys("***REMOVED***")
+    username_input.send_keys(STUDENT_ID)
     password_input.clear()
-    password_input.send_keys("***REMOVED***")
+    password_input.send_keys(PASSWORD)
     print("帳號密碼已填寫完成。")
 
   # 點擊登入按鈕
@@ -120,10 +153,12 @@ try:
   except Exception:
     pass
 
-  print(f">> 登入準備完畢，進入倒數等待階段 (目標時間 {TARGET_HOUR:02d}:{TARGET_MINUTE:02d}:{TARGET_SECOND:02d})...")
+  print(
+      f">> 登入準備完畢，進入倒數等待階段 (目標時間 {TARGET_HOUR:02d}:{TARGET_MINUTE:02d}:{TARGET_SECOND:02d})..."
+  )
 
   # =========================================================
-  # 階段 2：精確倒數計時，等待至 12:00:00 瞬間
+  # 階段 2：精確倒數計時，等待至目標時間
   # =========================================================
   while True:
     now = datetime.now()
@@ -148,7 +183,7 @@ try:
     time.sleep(0.1)  # 0.1 秒高頻輪詢
 
   # =========================================================
-  # 階段 3：20:00:00 時間到達，執行掃描與報名 (#tab1 ~ #tab6)
+  # 階段 3：時間到達，執行掃描與報名 (#tab1 ~ #tab6)
   # =========================================================
   base_url = "https://register.shps.tp.edu.tw/class_list_3.asp"
   tabs = [f"#tab{i}" for i in range(1, 7)]
